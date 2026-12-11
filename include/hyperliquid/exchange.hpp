@@ -23,9 +23,11 @@ namespace hyperliquid {
 // vault_address: optional sub-account / vault address; signs on behalf of it.
 // account_address: optional sub-account address; signs on behalf of it.
 //
-// All trading methods throw Api::HttpError on HTTP 4xx/5xx, std::runtime_error
-// on network or signing failure, and std::invalid_argument on non-finite or
-// unrepresentable price/size values (propagated from float_to_wire).
+// All trading methods throw Api::HttpError on HTTP 4xx/5xx, or with status 0 when
+// no response came: the action may still have executed. They throw
+// std::runtime_error on a signing failure or malformed response, and
+// std::invalid_argument on non-finite or unrepresentable price/size values
+// (propagated from float_to_wire).
 class Exchange : public Api {
 public:
     // Throws std::runtime_error if private_key_hex is not a valid secp256k1 key.

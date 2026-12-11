@@ -1,26 +1,42 @@
 #include <hyperliquid/api.hpp>
 
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <slick/net/http.hpp>
+#include "session_pool.hpp"
+
+#include <algorithm>
 
 namespace hyperliquid {
 
-Api::Api(std::string_view base_url) : base_url_(base_url) {
-    // Strip trailing slash
-    while (!base_url_.empty() && base_url_.back() == '/')
-        base_url_.pop_back();
+namespace {
+
+std::string without_trailing_slashes(std::string_view url) {
+    while (!url.empty() && url.back() == '/') {
+        url.remove_suffix(1);
+    }
+    return std::string(url);
+}
+
+} // namespace
+
+Api::Api(std::string_view base_url)
+    : base_url_(without_trailing_slashes(base_url))
+    , pool_(detail::SessionPool::make(base_url_, connection_))
+{
+}
+
+void Api::set_connection_policy(const ConnectionPolicy& policy) {
+    pool_ = detail::SessionPool::make(base_url_, policy);
+    connection_ = policy;
+    connection_.keep_alive_connections =    // report the size in force
+        std::min(policy.keep_alive_connections, detail::SessionPool::max_connections);
 }
 
 nlohmann::json Api::post(std::string_view endpoint, const nlohmann::json& payload) {
-    std::string url = base_url_ + std::string(endpoint);
-    std::string body = payload.dump();
+    // /info only reads, so it is safe to send twice.
+    auto resp = detail::SessionPool::post(pool_, endpoint, payload.dump(), endpoint == "/info");
 
-    auto resp = slick::net::Http::post(
-        url, body,
-        {{"Content-Type", "application/json"}});
-
+    if (!resp.transport_error.empty()) {
+        throw HttpError(0, "HTTP request failed: " + resp.transport_error);
+    }
     if (!resp.is_ok()) {
         throw HttpError(
             static_cast<int>(resp.result_code),

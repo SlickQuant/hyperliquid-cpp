@@ -61,7 +61,7 @@ cd vcpkg
 vcpkg install nlohmann-json openssl zlib gtest
 ```
 
-`slick-net` 4.1.1 is the HTTP/WebSocket library used by this SDK. Install it through its own distribution and register it in the same vcpkg instance:
+`slick-net` 4.3.1 is the HTTP/WebSocket library used by this SDK. Install it through its own distribution and register it in the same vcpkg instance:
 
 ```bash
 vcpkg install slick-net
@@ -96,6 +96,7 @@ Targets produced:
 | `market_data_websocket_per_coin_user_thread_dispatch` | Per-coin WebSocket example using a shared dispatch multiplexer and slick-net logging hooks |
 | `market_data_websocket_shm_reader` | Shared-memory reader for records published by `market_data_websocket` |
 | `hyperliquid_tests` | Offline unit tests |
+| `test_transport_exit_order` | Offline check that the REST transport exits cleanly with a request in flight (run by `ctest -L unit`) |
 | `hyperliquid_integration_tests` | Live testnet integration tests |
 
 ### Linking in your own CMake project
@@ -167,6 +168,27 @@ auto fill = exchange.market_open("ETH", /*is_buy=*/true, /*sz=*/0.01, /*slippage
 // Close entire ETH position at default 5% slippage
 exchange.market_close("ETH");
 ```
+
+### Connection reuse
+
+REST requests go over keep-alive connections. Each `Info` and `Exchange` keeps its own pool.
+A request never waits for a pooled connection: when all are busy it goes out on a one-off one.
+
+```cpp
+info->set_connection_policy({
+    .keep_alive_connections = 8,   // at most 64; 0 opens a new connection per request
+    .idle_refresh_ms = 60'000,     // replace a connection idle this long before reuse; 0 = never
+    .request_timeout_ms = 30'000,  // the whole call: connect, TLS, send and response
+});
+```
+
+A request that got no response throws `Api::HttpError` with `status_code` 0.
+An `/info` request lost on a reused connection is sent once more within the same timeout.
+`/exchange` is never resent. Don't call `set_connection_policy()` while requests are running.
+
+Status 0 on an order or other action doesn't tell you whether it went through, so check before
+retrying. Give orders a `Cloid` and look them up with `info->query_order_by_cloid()`. A new order
+has no `oid` yet, so `query_order_by_oid()` only helps with an order you already know.
 
 ### Real-time WebSocket
 

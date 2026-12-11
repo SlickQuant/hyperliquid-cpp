@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <hyperliquid/api.hpp>
 #include <hyperliquid/websocket_manager.hpp>
 #include <slick/stream_buffer_multiplexer.hpp>
 
@@ -17,6 +18,8 @@
 #include <string_view>
 #include <thread>
 #include <vector>
+
+#include "http_test_server.hpp"
 
 using hyperliquid::WebsocketManager;
 
@@ -429,4 +432,28 @@ TEST(ServiceThreadDispatch, DestructorWaitsForInFlightCallback) {
     // captured; destruction must not complete underneath it.
     mgr.reset();
     EXPECT_TRUE(finished.load(std::memory_order_acquire));
+}
+
+// A blocking REST call made in a callback, as when an order follows a price, gets its response:
+// the WebSocket service thread does not drive the REST I/O.
+TEST(ServiceThreadDispatch, RestCallFromCallbackCompletes) {
+    hyperliquid::tests::http_test_server rest;
+    hyperliquid::Api api(rest.base_url());
+    api.set_connection_policy({.request_timeout_ms = 3000});
+
+    RecordingWebsocketServer server({R"({"channel":"allMids","data":{"mids":{"ETH":"1000.0"}}})"});
+    slick::stream_buffer_multiplexer mux(16);
+    std::atomic_int result{0};      // 1 replied, -1 threw
+    WebsocketManager mgr(server.base_url(), mux, 4096, 16, nullptr, 1024, /*user_thread_dispatch=*/false);
+    mgr.subscribe({{"type", "allMids"}}, [&](const nlohmann::json&) {
+        try {
+            api.post("/exchange", nlohmann::json::object());
+            result.store(1);
+        } catch (const std::exception&) {
+            result.store(-1);
+        }
+    });
+
+    ASSERT_TRUE(wait_until([&] { return result.load() != 0; }, std::chrono::seconds(5)));
+    EXPECT_EQ(result.load(), 1);
 }

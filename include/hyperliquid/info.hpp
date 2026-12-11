@@ -17,8 +17,8 @@ namespace hyperliquid {
 
 // Read-only Hyperliquid API client.
 // Mirrors the Python SDK's Info class.
-// All REST methods throw Api::HttpError on HTTP 4xx/5xx and std::runtime_error
-// on network failure or malformed JSON response.
+// All REST methods throw Api::HttpError on HTTP 4xx/5xx, or with status 0 when no
+// response came, and std::runtime_error on a malformed JSON response.
 class Info : public Api {
 public:
     explicit Info(
@@ -157,7 +157,8 @@ public:
     int name_to_asset(std::string_view coin_or_name);
 
     // Ensure all asset lookup maps are populated (call before using Exchange).
-    // Throws Api::HttpError or std::runtime_error on network/HTTP failure.
+    // Throws Api::HttpError on HTTP or network failure, std::runtime_error on a
+    // malformed response.
     void load_meta();
 
 private:

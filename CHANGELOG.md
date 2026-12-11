@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.5.0] - 2026-12-11
+
+### Added
+- REST requests reuse keep-alive connections. Each `Info` and `Exchange` keeps a lock-free pool of slick-net `HttpSession`s to its host, so a request no longer pays a new TCP and TLS handshake. When every pooled connection is busy, the request goes out on a one-off connection instead of waiting.
+- `ConnectionPolicy`, set with `Api::set_connection_policy()` and read with `connections()`. It holds the pool size (8, at most 64, 0 for a new connection per request), the idle refresh (60 s) and the request timeout (30 s). The timeout covers the whole call, connect and TLS handshake included.
+
+### Changed
+- Require `slick-net` 4.3.1 (was 4.1.1).
+- An `/info` request that got no response on a reused connection is sent once more if time remains. `/exchange` is never resent, since the action may have reached Hyperliquid.
+- A request that got no response (network failure, timeout) throws `Api::HttpError` with `status_code` 0 and the transport error in its message.
+- A base URL must start with `scheme://`. An unusable one no longer fails at construction: every request throws `Api::HttpError` naming it.
+
 ## [0.4.2] - 2026-10-18
 
 ### Changed
