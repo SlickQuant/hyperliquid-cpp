@@ -32,6 +32,7 @@ using Http = slick::net::Http;
 class SessionPool {
 public:
     static constexpr uint32_t max_connections = 64;     // the busy mask is one 64-bit word
+    static constexpr size_t cache_line = 64;            // for Slot's alignment, so public
 
     // Never throws for a bad URL: every request then fails with the reason.
     SessionPool(std::string_view base_url, const ConnectionPolicy& policy);
@@ -52,7 +53,6 @@ public:
 
 private:
     using clock = std::chrono::steady_clock;
-    static constexpr size_t cache_line = 64;
     struct Slot;
     class Lease;
 
