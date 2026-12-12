@@ -58,11 +58,11 @@ Http::Response no_response(std::string why) {
     return response;
 }
 
-const HttpSession::Headers& json_headers() {
-    // HttpSession adds no User-Agent, and some proxies and edge rules refuse a request without one.
-    static const HttpSession::Headers headers{{"Content-Type", "application/json"},
-                                              {"User-Agent", BOOST_BEAST_VERSION_STRING}};
-    return headers;
+// HttpSession adds no User-Agent, and some proxies and edge rules refuse a request without one. Made
+// per request, as async_request takes a copy anyway: a static would be built by the first request, so
+// it would be destroyed before a static client that sends one last request from its destructor.
+HttpSession::Headers json_headers() {
+    return {{"Content-Type", "application/json"}, {"User-Agent", BOOST_BEAST_VERSION_STRING}};
 }
 
 // The transport's own thread. Response callbacks run here, and a call waits only on the calling

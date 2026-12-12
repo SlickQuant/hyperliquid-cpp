@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <string_view>
 #include <thread>
@@ -34,7 +35,9 @@ struct PostAtExit {
         SessionPool::make(server.base_url(), {.keep_alive_connections = 1, .request_timeout_ms = 3000});
 
     ~PostAtExit() {
-        if (!post_ok(pool)) {
+        const auto response = SessionPool::post(pool, "/exchange", "{}", false);
+        if (!response.is_ok()) {
+            std::fprintf(stderr, "post from a static destructor failed: %s\n", response.transport_error.c_str());
             std::_Exit(3);      // main() has returned, so this is the only way left to fail
         }
     }
